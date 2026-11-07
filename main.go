@@ -3,6 +3,7 @@
 //	island-link-pc serve    run the link (island-link.service starts it at login)
 //	island-link-pc pair     make a one-time pairing code and show it as a QR
 //	island-link-pc status   print the link state as JSON
+//	island-link-pc update-phone <apk>   offer a new phone app; the phone asks before installing
 package main
 
 import (
@@ -10,7 +11,7 @@ import (
 	"os"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 // port the phone connects to (TLS). Same Wi-Fi only for now.
 const port = 47800
@@ -28,10 +29,16 @@ func main() {
 		err = pairCmd(len(os.Args) > 2 && os.Args[2] == "--uri")
 	case "status":
 		err = statusCmd()
+	case "update-phone":
+		if len(os.Args) < 3 {
+			err = fmt.Errorf("usage: island-link-pc update-phone <app-release.apk>")
+		} else {
+			err = updatePhoneCmd(os.Args[2])
+		}
 	case "version", "--version":
 		fmt.Println("island-link-pc", version)
 	default:
-		fmt.Fprintln(os.Stderr, "usage: island-link-pc [serve|pair [--uri]|status|version]")
+		fmt.Fprintln(os.Stderr, "usage: island-link-pc [serve|pair [--uri]|status|update-phone <apk>|version]")
 		os.Exit(2)
 	}
 	if err != nil {

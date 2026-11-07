@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone screen</title>
+<style>
+  :root { --bg: #1f2b2e; --panel: #2c3b3f; --ink: #f6efe1; --soft: #b9c7c3; --accent: #7fd1b9; --warn: #ffcf7a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 600 13px/1.3 "Nunito", "Fredoka", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  body { display: flex; flex-direction: column; }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 10px 10px 0; }
+  canvas { max-width: 100%; max-height: 100%; border-radius: 18px; background: #000; cursor: pointer;
+    box-shadow: 0 0 0 3px #12191b, 0 6px 0 #12191b; touch-action: none; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 30px; pointer-events: none; color: var(--soft); font-size: 15px; }
+  #msg b { color: var(--ink); display: block; font-size: 18px; margin-bottom: 6px; }
+  #note { min-height: 20px; padding: 6px 12px 0; text-align: center; color: var(--warn); font-size: 12px; }
+  #bar { display: flex; gap: 10px; justify-content: center; padding: 8px 10px 12px; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 2px solid #12191b; border-radius: 14px;
+    padding: 7px 16px; box-shadow: 0 3px 0 #12191b; cursor: pointer; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #12191b; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="screen" width="540" height="1200"></canvas></div>
+<div id="msg"><div><b>Waiting for your phone…</b>Tap “Share your screen” in the notification on the phone, then <i>Start now</i>.</div></div>
+<div id="note"></div>
+<div id="bar">
+  <button data-key="back" title="Back (Esc)">◀ Back</button>
+  <button data-key="home" title="Home">● Home</button>
+  <button data-key="recents" title="Recent apps">■ Apps</button>
+  <button data-key="notifications" title="Notifications">▾ Notes</button>
+</div>
+<script>
+"use strict";
+// Island Link phone screen. Video: length-prefixed frames from the PC helper (see screen.go). Input: JSON lines back.
+const k = new URLSearchParams(location.search).get("k");
+const canvas = document.getElementById("screen"), ctx = canvas.getContext("2d");
+const msg = document.getElementById("msg"), note = document.getElementById("note");
+let decoder = null, ts = 0, gotFrame = false;
+
+function show(text) { msg.style.display = text ? "flex" : "none"; if (text) msg.firstElementChild.innerHTML = text; }
+
+function send(obj) {
+  fetch("/input?k=" + k, { method: "POST", body: JSON.stringify(obj) + "\n", keepalive: true }).catch(() => {});
+}
+
+// "avc1.PPCCLL" from the SPS in the codec config (Annex B start code, then the NAL header 0x67)
+function codecOf(cfg) {
+  for (let i = 0; i + 4 < cfg.length; i++) {
+    if (cfg[i] === 0 && cfg[i + 1] === 0 && cfg[i + 2] === 1 && (cfg[i + 3] & 0x1f) === 7) {
+      const hex = b => b.toString(16).padStart(2, "0");
+      return "avc1." + hex(cfg[i + 4]) + hex(cfg[i + 5]) + hex(cfg[i + 6]);
+    }
+  }
+  return "avc1.42e01f";
+}
+
+function newDecoder(cfg) {
+  if (decoder) { try { decoder.close(); } catch (e) {} }
+  decoder = new VideoDecoder({
+    output: f => {
+      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
+        canvas.width = f.displayWidth; canvas.height = f.displayHeight;
+      }
+      ctx.drawImage(f, 0, 0);
+      f.close();
+      if (!gotFrame) { gotFrame = true; show(""); }
+    },
+    error: e => { note.textContent = "Video error: " + e.message; decoder = null; send({ t: "keyframe" }); },
+  });
+  // no "description": the decoder then takes Annex B as it comes from the phone
+  decoder.configure({ codec: codecOf(cfg), optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" });
+}
+
+let pendingCfg = null;
+function onFrame(flags, data) {
+  if (flags & 0x80) {
+    const m = JSON.parse(new TextDecoder().decode(data));
+    if (m.t === "waiting") show("<b>Waiting for your phone…</b>Tap “Share your screen” in the notification on the phone, then <i>Start now</i>.");
+    else if (m.t === "ended") { gotFrame = false; show("<b>Sharing stopped</b>Click “Show phone screen” in Island to start again."); }
+    else if (m.t === "note") note.textContent = m.msg || "";
+    return;
+  }
+  if (flags & 1) { pendingCfg = data; newDecoder(data); return; }
+  if (!decoder || decoder.state !== "configured") return;
+  const key = (flags & 2) !== 0;
+  // the config (SPS/PPS) goes in front of each key frame so the decoder can start there
+  const chunk = key && pendingCfg ? concat(pendingCfg, data) : data;
+  try { decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: (ts += 33333), data: chunk })); }
+  catch (e) { send({ t: "keyframe" }); }
+  if (decoder.decodeQueueSize > 20) send({ t: "keyframe" });
+}
+
+function concat(a, b) { const c = new Uint8Array(a.length + b.length); c.set(a); c.set(b, a.length); return c; }
+
+async function stream() {
+  for (;;) {
+    try {
+      const res = await fetch("/video?k=" + k, { cache: "no-store" });
+      const rd = res.body.getReader();
+      let buf = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf = concat(buf, value);
+        let off = 0;
+        while (buf.length - off >= 4) {
+          const n = new DataView(buf.buffer, buf.byteOffset + off).getUint32(0);
+          if (buf.length - off < 4 + n) break;
+          onFrame(buf[off + 4], buf.subarray(off + 5, off + 4 + n));
+          off += 4 + n;
+        }
+        buf = buf.slice(off);
+      }
+    } catch (e) {}
+    show("<b>Lost the PC helper</b>Trying again…");
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+
+// ── input: a click is a tap, a drag is a swipe (sent when you let go), the wheel scrolls ──
+function pos(e) {
+  const r = canvas.getBoundingClientRect();
+  return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+}
+let stroke = null;
+canvas.addEventListener("pointerdown", e => {
+  if (e.button === 2) { send({ t: "key", k: "back" }); return; }
+  canvas.setPointerCapture(e.pointerId);
+  stroke = { pts: [pos(e)], t0: performance.now(), last: 0 };
+});
+canvas.addEventListener("pointermove", e => {
+  if (!stroke) return;
+  const now = performance.now();
+  if (now - stroke.last > 16) { stroke.pts.push(pos(e)); stroke.last = now; }
+});
+canvas.addEventListener("pointerup", e => {
+  if (!stroke) return;
+  stroke.pts.push(pos(e));
+  const ms = Math.max(1, Math.round(performance.now() - stroke.t0));
+  const [a, b] = [stroke.pts[0], stroke.pts[stroke.pts.length - 1]];
+  const moved = Math.hypot((b[0] - a[0]) * canvas.width, (b[1] - a[1]) * canvas.height);
+  if (moved < 12) send({ t: "tap", x: a[0], y: a[1], ms: Math.min(ms, 1500) }); // long press if held
+  else send({ t: "swipe", pts: stroke.pts, ms: Math.min(ms, 3000) });
+  stroke = null;
+});
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+let wheelAt = 0;
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const now = performance.now();
+  if (now - wheelAt < 120) return;
+  wheelAt = now;
+  const [x, y] = pos(e), d = Math.sign(e.deltaY) * 0.25;
+  send({ t: "swipe", pts: [[x, y], [x, Math.min(0.98, Math.max(0.02, y - d))]], ms: 180 });
+}, { passive: false });
+
+document.querySelectorAll("[data-key]").forEach(b => b.addEventListener("click", () => send({ t: "key", k: b.dataset.key })));
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "Escape") send({ t: "key", k: "back" });
+  else if (e.key === "Backspace") send({ t: "key", k: "backspace" });
+  else if (e.key === "Enter") send({ t: "key", k: "enter" });
+  else if (e.key.length === 1) send({ t: "text", s: e.key });
+  else return;
+  e.preventDefault();
+});
+document.addEventListener("paste", e => { const s = e.clipboardData.getData("text"); if (s) send({ t: "text", s }); });
+
+if (!("VideoDecoder" in window)) show("<b>This browser can't show the video</b>It needs WebCodecs (Chromium-based browsers have it).");
+else stream();
+</script>
+</body>
+</html>

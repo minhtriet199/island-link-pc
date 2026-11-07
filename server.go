@@ -27,6 +27,8 @@ import (
 //	both ways   {"t":"ping"} → {"t":"pong"}  the PC starts it: a packet wakes a dozing phone, a timer in it would not
 //	phone → pc  {"t":"file","name","size"} + size raw bytes   pc → phone {"t":"saved","name"}
 //	pc → phone  {"t":"bye"} and a UDP knock: see wake.go
+//	phone screen on the PC (video + input on a "purpose":"screen" connection): see screen.go
+//	app updates from the PC ("purpose":"apk"): see update.go
 //
 // Everything else on the main link (features.go): notifications, battery, controls, remote input,
 // clipboard, terminal. File transfers use their own connection (hello with "purpose":"files") so a big
@@ -77,6 +79,8 @@ type server struct {
 	input    *inputDevice         // virtual mouse + keyboard, only while Remote is open
 	music    *exec.Cmd            // playerctl --follow, only while Music is open
 	term     *terminal            // the phone's kitty window, if any
+	screen   *screenHub           // the phone's screen on this PC (screen.go)
+	apk      string               // the app update offered to the phone (update.go)
 }
 
 // session is one phone's main link. Writes come from several goroutines, so they go through send.
@@ -104,8 +108,10 @@ func (p *session) send(v any) error {
 }
 
 func newServer(name, fp string) *server {
-	return &server{pcName: name, fp: fp, phones: loadPhones(), online: map[string]*session{},
+	s := &server{pcName: name, fp: fp, phones: loadPhones(), online: map[string]*session{},
 		cfg: loadConfig(), islands: map[*islandConn]bool{}}
+	s.screen = newScreenHub(s)
+	return s
 }
 
 func serve() error {
@@ -125,6 +131,9 @@ func serve() error {
 	}
 	if err := s.listenControl(); err != nil {
 		return fmt.Errorf("control socket: %w", err)
+	}
+	if err := s.screen.listen(); err != nil {
+		log.Printf("phone screen viewer: %v", err) // everything else still works
 	}
 	log.Printf("listening on :%d (fingerprint %s…)", port, fp[:12])
 	go s.byeOnStop()
@@ -217,6 +226,15 @@ func (s *server) handle(c net.Conn) {
 	terminal := s.cfg.Terminal
 	s.mu.Unlock()
 	if enc.Encode(msg{T: "welcome", PC: s.pcName, Terminal: terminal}) != nil {
+		return
+	}
+	switch first.Purpose {
+	case "screen":
+		c.SetReadDeadline(time.Time{})
+		s.screen.serve(c, r)
+		return
+	case "apk":
+		s.sendAPK(c, r)
 		return
 	}
 	sess := newSession(c, first.ID, first.Name)

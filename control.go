@@ -102,6 +102,16 @@ func (s *server) control(c net.Conn) {
 			s.setTerminal(arg == "1")
 		case "term-close":
 			s.closeTerm()
+		case "update": // island-link-pc update-phone <apk>
+			reply := map[string]any{"ev": "update"}
+			if err := s.offerUpdate(arg); err != nil {
+				reply["error"] = err.Error()
+			}
+			ic.send(reply)
+		case "screen": // Island's "Show phone screen"
+			if err := s.screen.open(); err != nil {
+				ic.send(map[string]any{"ev": "error", "error": err.Error()})
+			}
 		default:
 			ic.send(map[string]string{"ev": "error", "error": "unknown command"})
 		}
