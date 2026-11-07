@@ -25,7 +25,7 @@
 </head>
 <body>
 <div id="stage"><canvas id="screen" width="540" height="1200"></canvas></div>
-<div id="msg"><div><b>Waiting for your phone…</b>Tap “Share your screen” in the notification on the phone, then <i>Start now</i>.</div></div>
+<div id="msg"><div><b>Waiting for your phone…</b>Unlock it if it asks. The first time after a restart, also tap <i>Start now</i>.</div></div>
 <div id="note"></div>
 <div id="bar">
   <button data-key="back" title="Back (Esc)">◀ Back</button>
@@ -86,8 +86,8 @@ let pendingCfg = null;
 function onFrame(flags, data) {
   if (flags & 0x80) {
     const m = JSON.parse(new TextDecoder().decode(data));
-    if (m.t === "waiting") show("<b>Waiting for your phone…</b>Tap “Share your screen” in the notification on the phone, then <i>Start now</i>.");
-    else if (m.t === "ended") { gotFrame = false; show("<b>Sharing stopped</b>Click “Show phone screen” in Island to start again."); }
+    if (m.t === "waiting") show("<b>Waiting for your phone…</b>Unlock it if it asks. The first time after a restart, also tap <i>Start now</i>.");
+    else if (m.t === "ended") { gotFrame = false; show("<b>Your phone stopped sharing</b>Click “Show phone screen” in Island to start again."); }
     else if (m.t === "note") note.textContent = m.msg || "";
     return;
   }
