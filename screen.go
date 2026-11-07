@@ -26,7 +26,8 @@ import (
 //	phone → pc      a new TLS connection, hello with "purpose":"screen", then frames:
 //	                4-byte big-endian length + 1 flag byte + data. Flags: 1 codec config, 2 key frame, 0x80 a
 //	                JSON note for the viewer (e.g. "turn on Accessibility"). Data is H.264 Annex B.
-//	pc → phone      JSON lines on that same connection: tap / swipe / key / text / keyframe (input.kt on the phone)
+//	pc → phone      JSON lines on that same connection: touch (down/move/up) / tap / swipe / key / text / keyframe
+//	                (ControlService.kt on the phone)
 //
 // The viewer is a small page in the browser's app mode on 127.0.0.1:screenPort (a token in the URL keeps other
 // local pages out). The browser decodes the H.264 in hardware (WebCodecs) and posts the mouse and keys back.
@@ -262,7 +263,7 @@ func (h *screenHub) serveInput(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		switch m.T {
-		case "tap", "swipe", "key", "text", "keyframe":
+		case "touch", "tap", "swipe", "key", "text", "keyframe":
 			h.toPhone(sc.Text())
 		case "stop":
 			h.stop()
