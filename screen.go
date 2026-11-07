@@ -22,8 +22,8 @@ import (
 //
 //	island → pc     control line "screen": ask the phone, open the viewer window
 //	pc → phone      {"t":"screen","on":true|false} on the main link. The first time (after a phone restart or Stop)
-//	                the phone needs Android's "Start now"; after that a closed window only pauses, and "on" resumes it
-//	                (the phone wakes and asks for its unlock if it's locked)
+//	                the phone wakes, asks for its unlock and Android's "Start now"; closing the window sends "on":false
+//	                and the share ends completely
 //	phone → pc      a new TLS connection, hello with "purpose":"screen", then frames:
 //	                4-byte big-endian length + 1 flag byte + data. Flags: 1 codec config, 2 key frame, 0x80 a
 //	                JSON note for the viewer (e.g. "turn on Accessibility"). Data is H.264 Annex B.
@@ -286,9 +286,8 @@ func (h *screenHub) toPhone(line string) {
 	c.Write([]byte(line + "\n"))
 }
 
-// idleCheck pauses the phone's sharing a few seconds after the last viewer window closed: its session connection
-// closes, the phone stops recording but keeps Android's permission, so the next "Show phone screen" needs no
-// "Start now" (only an unlock if the phone is locked).
+// idleCheck ends the phone's sharing a few seconds after the last viewer window closed (completely: the next
+// "Show phone screen" wakes the phone for its unlock and Android's "Start now").
 func (h *screenHub) idleCheck() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -301,19 +300,9 @@ func (h *screenHub) idleCheck() {
 			idle := len(h.viewers) == 0
 			h.mu.Unlock()
 			if idle {
-				h.pause()
+				h.stop() // the owner wants a closed window to end sharing on the phone completely
 			}
 		})
-	}
-}
-
-// pause ends the current session (the phone keeps the permission for next time).
-func (h *screenHub) pause() {
-	h.mu.Lock()
-	c := h.phone
-	h.mu.Unlock()
-	if c != nil {
-		c.Close()
 	}
 }
 

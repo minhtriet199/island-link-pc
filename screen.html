@@ -16,6 +16,7 @@
   #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
     padding: 30px; pointer-events: none; color: var(--soft); font-size: 15px; }
   #msg b { color: var(--ink); display: block; font-size: 18px; margin-bottom: 6px; }
+  #kb { position: fixed; left: -1000px; top: 0; width: 200px; height: 30px; opacity: 0; }
   #note { min-height: 20px; padding: 6px 12px 0; text-align: center; color: var(--warn); font-size: 12px; }
   #bar { display: flex; gap: 10px; justify-content: center; padding: 8px 10px 12px; }
   button { font: inherit; color: var(--ink); background: var(--panel); border: 2px solid #12191b; border-radius: 14px;
@@ -25,6 +26,8 @@
 </head>
 <body>
 <div id="stage"><canvas id="screen" width="540" height="1200"></canvas></div>
+<!-- typing goes through this hidden box so the PC's input method (fcitx5 Telex…) composes the words first -->
+<textarea id="kb" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the phone"></textarea>
 <div id="msg"><div><b>Waiting for your phone…</b>Unlock it if it asks. The first time after a restart, also tap <i>Start now</i>.</div></div>
 <div id="note"></div>
 <div id="bar">
@@ -164,16 +167,29 @@ canvas.addEventListener("wheel", e => {
 }, { passive: false });
 
 document.querySelectorAll("[data-key]").forEach(b => b.addEventListener("click", () => send({ t: "key", k: b.dataset.key })));
-document.addEventListener("keydown", e => {
-  if (e.ctrlKey || e.altKey || e.metaKey) return;
+// Keys: the hidden box keeps focus. Finished text (after the PC's input method composed it, e.g. Telex "chaof" →
+// "chào") goes to the phone; while a word is being composed nothing is sent. Backspace / Enter / Esc are keys.
+const kb = document.getElementById("kb");
+const keepFocus = () => { if (document.activeElement !== kb) kb.focus({ preventScroll: true }); };
+window.addEventListener("focus", keepFocus);
+canvas.addEventListener("pointerup", () => setTimeout(keepFocus, 0));
+document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => setTimeout(keepFocus, 0)));
+let composing = false;
+function flushTyped() { if (!composing && kb.value) { send({ t: "text", s: kb.value }); kb.value = ""; } }
+kb.addEventListener("compositionstart", () => { composing = true; });
+kb.addEventListener("compositionend", () => { composing = false; flushTyped(); });
+kb.addEventListener("input", e => { if (!e.isComposing) flushTyped(); });
+kb.addEventListener("keydown", e => {
+  if (e.isComposing || composing || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (kb.value) return; // let the input method finish first
   if (e.key === "Escape") send({ t: "key", k: "back" });
   else if (e.key === "Backspace") send({ t: "key", k: "backspace" });
   else if (e.key === "Enter") send({ t: "key", k: "enter" });
-  else if (e.key.length === 1) send({ t: "text", s: e.key });
   else return;
   e.preventDefault();
 });
-document.addEventListener("paste", e => { const s = e.clipboardData.getData("text"); if (s) send({ t: "text", s }); });
+kb.addEventListener("paste", e => { e.preventDefault(); const s = e.clipboardData.getData("text"); if (s) send({ t: "text", s }); });
+keepFocus();
 
 if (!("VideoDecoder" in window)) show("<b>This browser can't show the video</b>It needs WebCodecs (Chromium-based browsers have it).");
 else stream();
