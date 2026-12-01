@@ -10,6 +10,9 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
 - Remote: touchpad and keyboard through a virtual `/dev/uinput` device that exists only while the screen is open
 - Clipboard both ways, files from the phone into `~/Downloads/Island Link`
 - Terminal: one visible kitty window, mirrored on the phone. Off until you allow it in Island, fingerprint on every open
+- Screen: the phone's screen in a local browser window (127.0.0.1 only), controlled with the mouse and keyboard
+  (typing goes through the PC's input method, so Telex works). Closing the window ends the share
+- `island-link-pc update-phone <app-release.apk>` offers a new phone app; the phone asks before installing
 
 Light in the background (about 12 MB, no timers while idle); Island is the UI, under Settings → Phone Link.
 Same Wi-Fi only for now.
