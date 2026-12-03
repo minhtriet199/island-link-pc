@@ -38,3 +38,12 @@ func TestKnockReachesOfflinePhone(t *testing.T) {
 		t.Fatalf("online phone still knocked: %v", a)
 	}
 }
+
+// Every broadcast address is a valid IPv4 address (nothing is sent: a real phone would hear it).
+func TestBroadcastAddrs(t *testing.T) {
+	for _, a := range broadcastAddrs() {
+		if ip := net.ParseIP(a); ip == nil || ip.To4() == nil {
+			t.Fatalf("bad broadcast address %q", a)
+		}
+	}
+}

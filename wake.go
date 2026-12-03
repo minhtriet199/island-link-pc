@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -14,8 +15,10 @@ import (
 //
 //	pc → phone  {"t":"bye"}    on the main link when this helper stops (shutdown, reboot, log out):
 //	                           the phone stops retrying and waits
-//	pc → phone  UDP {"t":"knock"} to the phone's last address, port knockPort, when the helper starts
-//	                           or the PC wakes from sleep: the phone connects right away
+//	pc → phone  UDP {"t":"knock"} to the phone's last address and as a broadcast on every network the
+//	                           PC is on, port knockPort, when the helper starts, the PC wakes from sleep or
+//	                           joins a new network (USB tethering, hotspot): the phone connects back to the
+//	                           knock's sender, so it follows the PC to a new address without re-pairing
 //
 // A knock carries nothing secret. It only makes the phone try the normal TLS link, which checks the
 // PC's fingerprint, so a fake knock costs at most one connection attempt.
@@ -68,7 +71,7 @@ func (s *server) knockAll(why string) {
 		if at == 0 {
 			log.Printf("%s: knocking on %d phone(s)", why, len(addrs))
 		}
-		for _, a := range addrs {
+		for _, a := range append(addrs, broadcastAddrs()...) {
 			knock(a)
 		}
 	}
@@ -83,11 +86,48 @@ func knock(ip string) {
 	c.Write([]byte(`{"t":"knock"}` + "\n"))
 }
 
-// watchWake knocks after the PC wakes up. Go's monotonic clock stops while the PC sleeps and the wall
+// broadcastAddrs are the IPv4 broadcast addresses of the PC's networks (not loopback). A phone that
+// changed networks (or is this PC's USB tether / hotspot) hears its knock there.
+func broadcastAddrs() []string {
+	ifs, _ := net.Interfaces()
+	var out []string
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || ifc.Flags&net.FlagBroadcast == 0 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.To4() == nil {
+				continue
+			}
+			b := make(net.IP, 4)
+			for i := range b {
+				b[i] = n.IP.To4()[i] | ^n.Mask[len(n.Mask)-4+i]
+			}
+			out = append(out, b.String())
+		}
+	}
+	return out
+}
+
+// netKey names the PC's current networks; it changes when one comes or goes.
+func netKey() string {
+	return strings.Join(broadcastAddrs(), " ")
+}
+
+// watchWake knocks after the PC wakes up or joins a network. Go's monotonic clock stops while the PC sleeps and the wall
 // clock doesn't, so a gap between them means it slept (no D-Bus needed).
 func (s *server) watchWake(every time.Duration) {
 	wall, mono := time.Now().Round(0), time.Now()
+	nets := netKey()
 	for range time.Tick(every) {
+		if n := netKey(); n != nets {
+			nets = n
+			if n != "" {
+				go s.knockAll("networks changed")
+			}
+		}
 		now := time.Now()
 		slept := now.Round(0).Sub(wall) - now.Sub(mono)
 		wall, mono = now.Round(0), now
