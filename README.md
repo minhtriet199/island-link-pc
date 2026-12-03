@@ -15,7 +15,9 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
 - `island-link-pc update-phone <app-release.apk>` offers a new phone app; the phone asks before installing
 
 Light in the background (about 12 MB, no timers while idle); Island is the UI, under Settings → Phone Link.
-Same Wi-Fi only for now.
+Works on the same Wi-Fi, USB tethering or the phone's hotspot: the helper knocks (UDP 47801) on every network
+the PC is on when it starts, wakes or joins a network, and the phone connects back to it, still checking the
+pinned certificate.
 
 ## In Island
 
