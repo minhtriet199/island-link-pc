@@ -56,6 +56,7 @@ type msg struct {
 	Y        float64           `json:"y,omitempty"`
 	Since    int               `json:"since,omitempty"` // fitness sync, see fit.go
 	Entries  []json.RawMessage `json:"entries,omitempty"`
+	Plan     json.RawMessage   `json:"plan,omitempty"`
 }
 
 const (

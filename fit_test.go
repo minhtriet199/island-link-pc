@@ -103,3 +103,18 @@ func TestFitResetAndChunks(t *testing.T) {
 		t.Fatalf("last chunk: more=%v n=%v", m["more"], m["n"])
 	}
 }
+
+// A phone's plan change keeps the other keys and drops unknown ones.
+func TestFitPlanPatch(t *testing.T) {
+	s, _ := testServer(t)
+	d := setupFit(t)
+	if err := s.fitPlanPatch(json.RawMessage(`{"kcal":2050,"note":"rest day","evil":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	var plan map[string]any
+	b, _ := os.ReadFile(filepath.Join(d, "plan.json"))
+	json.Unmarshal(b, &plan)
+	if plan["kcal"].(float64) != 2050 || plan["note"] != "rest day" || plan["evil"] != nil {
+		t.Fatalf("plan = %v", plan)
+	}
+}

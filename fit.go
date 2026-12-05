@@ -14,6 +14,7 @@ import (
 // is only moving lines, never merging fields:
 //
 //	phone → pc  {"t":"fit","since":N,"entries":[…]}   N = PC log lines the phone has; entries = its unsent lines
+//	phone → pc  {"t":"fitplan","plan":{…}}           targets the phone's coach chat changed (only known keys)
 //	pc → phone  {"t":"fit","n":M,"entries":[…],"plan":{…},"more":bool,"ack":bool}   lines N…M + plan.json; ack = reply to the phone
 //
 // The reply is read BEFORE the phone's lines are appended, so a phone never gets its own lines back. The phone syncs
@@ -84,6 +85,33 @@ func fitAppend(entries []json.RawMessage) error {
 	defer f.Close()
 	_, err = f.Write(buf.Bytes()) // one write: the CLI appending at the same time can't split a line
 	return err
+}
+
+// fitPlanKeys are what a phone may change in plan.json (its coach chat's targets); anything else is ignored.
+var fitPlanKeys = map[string]bool{"goalKg": true, "kcal": true, "protein": true, "waterMl": true, "steps": true, "lateHour": true, "note": true, "tips": true, "days": true}
+
+// fitPlanPatch merges a phone's plan change into plan.json; the poll then pushes the result to every phone.
+func (s *server) fitPlanPatch(raw json.RawMessage) error {
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &patch); err != nil {
+		return err
+	}
+	s.fitMu.Lock()
+	defer s.fitMu.Unlock()
+	plan := map[string]json.RawMessage{}
+	if b, err := os.ReadFile(fitPlan()); err == nil {
+		json.Unmarshal(b, &plan)
+	}
+	for k, v := range patch {
+		if fitPlanKeys[k] {
+			plan[k] = v
+		}
+	}
+	b, err := json.MarshalIndent(plan, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(fitPlan(), append(b, '\n'), 0o644)
 }
 
 // fitState is what the PC knows about the files, to skip work when nothing changed.

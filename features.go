@@ -60,6 +60,11 @@ func (s *server) feature(p *session, m msg) {
 		s.termMessage(p, m)
 	case "fit":
 		s.fitSync(p, m.Since, m.Entries, false)
+	case "fitplan":
+		if err := s.fitPlanPatch(m.Plan); err != nil {
+			log.Printf("fit: plan from phone: %v", err)
+			p.send(msg{T: "toast", Msg: "The PC couldn't update your plan."})
+		}
 	}
 }
 
