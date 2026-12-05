@@ -20,6 +20,7 @@ import (
 //	{"t":"m","x","y"} {"t":"scroll","y"} {"t":"btn","what","on"} {"t":"key","what"} {"t":"type","text"}
 //	{"t":"clip","text"}  {"t":"clipget"}
 //	{"t":"term","what":"open|close"}  {"t":"term","text"}
+//	{"t":"fit","since","entries"}   fitness sync, see fit.go
 //
 // PC → phone: {"t":"dl","s":{…}} {"t":"music",…} {"t":"levels",…} {"t":"clip","text"}
 // {"t":"term","on","text"} {"t":"config","terminal"} {"t":"toast","msg"}
@@ -57,6 +58,8 @@ func (s *server) feature(p *session, m msg) {
 		p.send(msg{T: "clip", Text: pcClipboard()})
 	case "term":
 		s.termMessage(p, m)
+	case "fit":
+		s.fitSync(p, m.Since, m.Entries, false)
 	}
 }
 

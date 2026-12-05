@@ -34,26 +34,28 @@ import (
 // clipboard, terminal. File transfers use their own connection (hello with "purpose":"files") so a big
 // upload never delays the main link.
 type msg struct {
-	T        string  `json:"t"`
-	Token    string  `json:"token,omitempty"`
-	ID       string  `json:"id,omitempty"`
-	Key      string  `json:"key,omitempty"`
-	Name     string  `json:"name,omitempty"`
-	PC       string  `json:"pc,omitempty"`
-	Msg      string  `json:"msg,omitempty"`
-	Purpose  string  `json:"purpose,omitempty"`
-	Size     int64   `json:"size,omitempty"`
-	Terminal bool    `json:"terminal,omitempty"`
-	What     string  `json:"what,omitempty"`
-	Arg      string  `json:"arg,omitempty"`
-	On       bool    `json:"on,omitempty"`
-	App      string  `json:"app,omitempty"`
-	Title    string  `json:"title,omitempty"`
-	Text     string  `json:"text,omitempty"`
-	Level    int     `json:"level,omitempty"`
-	Charging bool    `json:"charging,omitempty"`
-	X        float64 `json:"x,omitempty"`
-	Y        float64 `json:"y,omitempty"`
+	T        string            `json:"t"`
+	Token    string            `json:"token,omitempty"`
+	ID       string            `json:"id,omitempty"`
+	Key      string            `json:"key,omitempty"`
+	Name     string            `json:"name,omitempty"`
+	PC       string            `json:"pc,omitempty"`
+	Msg      string            `json:"msg,omitempty"`
+	Purpose  string            `json:"purpose,omitempty"`
+	Size     int64             `json:"size,omitempty"`
+	Terminal bool              `json:"terminal,omitempty"`
+	What     string            `json:"what,omitempty"`
+	Arg      string            `json:"arg,omitempty"`
+	On       bool              `json:"on,omitempty"`
+	App      string            `json:"app,omitempty"`
+	Title    string            `json:"title,omitempty"`
+	Text     string            `json:"text,omitempty"`
+	Level    int               `json:"level,omitempty"`
+	Charging bool              `json:"charging,omitempty"`
+	X        float64           `json:"x,omitempty"`
+	Y        float64           `json:"y,omitempty"`
+	Since    int               `json:"since,omitempty"` // fitness sync, see fit.go
+	Entries  []json.RawMessage `json:"entries,omitempty"`
 }
 
 const (
@@ -81,6 +83,7 @@ type server struct {
 	term     *terminal            // the phone's kitty window, if any
 	screen   *screenHub           // the phone's screen on this PC (screen.go)
 	apk      string               // the app update offered to the phone (update.go)
+	fitMu    sync.Mutex           // fitness log reads + appends (fit.go)
 }
 
 // session is one phone's main link. Writes come from several goroutines, so they go through send.
@@ -94,10 +97,12 @@ type session struct {
 	battery int // percent, -1 = not told yet
 	charge  bool
 	watch   map[string]bool // screens open on the phone that want live data
+	fitN    int             // fitness log lines the phone has; -1 = not synced on this link yet (fit.go)
+	fitPlan int64           // plan.json mtime last sent
 }
 
 func newSession(c net.Conn, id, name string) *session {
-	return &session{conn: c, since: time.Now().Unix(), enc: json.NewEncoder(c), id: id, name: name, battery: -1, watch: map[string]bool{}}
+	return &session{conn: c, since: time.Now().Unix(), enc: json.NewEncoder(c), id: id, name: name, battery: -1, watch: map[string]bool{}, fitN: -1}
 }
 
 func (p *session) send(v any) error {
@@ -138,6 +143,7 @@ func serve() error {
 	log.Printf("listening on :%d (fingerprint %s…)", port, fp[:12])
 	go s.byeOnStop()
 	go s.watchWake(15 * time.Second)
+	go s.watchFit(fitPoll)
 	go s.knockAll("started")
 	for {
 		c, err := ln.Accept()

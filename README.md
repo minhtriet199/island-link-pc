@@ -13,6 +13,8 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
 - Screen: the phone's screen in a local browser window (127.0.0.1 only), controlled with the mouse and keyboard
   (typing goes through the PC's input method, so Telex works). Closing the window ends the share
 - `island-link-pc update-phone <app-release.apk>` offers a new phone app; the phone asks before installing
+- Fitness: syncs the `fit` tracker's log (`~/Documents/Fitness/data`, or `$FIT_DIR`) with the phone both ways, and
+  pushes PC-side changes while the phone is connected (see `fit.go`)
 
 Light in the background (about 12 MB, no timers while idle); Island is the UI, under Settings → Phone Link.
 Works on the same Wi-Fi, USB tethering or the phone's hotspot: the helper knocks (UDP 47801) on every network
