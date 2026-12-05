@@ -103,7 +103,11 @@ func (s *server) fitPlanPatch(raw json.RawMessage) error {
 		json.Unmarshal(b, &plan)
 	}
 	for k, v := range patch {
-		if fitPlanKeys[k] {
+		switch {
+		case !fitPlanKeys[k]:
+		case k == "days" || k == "remind":
+			plan[k] = mergeObject(plan[k], v) // one day's targets must not wipe the others
+		default:
 			plan[k] = v
 		}
 	}
@@ -112,6 +116,24 @@ func (s *server) fitPlanPatch(raw json.RawMessage) error {
 		return err
 	}
 	return writeAtomic(fitPlan(), append(b, '\n'), 0o644)
+}
+
+// mergeObject adds patch's keys to old (both JSON objects); a null value removes that key.
+func mergeObject(old, patch json.RawMessage) json.RawMessage {
+	o, p := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+	json.Unmarshal(old, &o)
+	if json.Unmarshal(patch, &p) != nil {
+		return old
+	}
+	for k, v := range p {
+		if string(v) == "null" {
+			delete(o, k)
+		} else {
+			o[k] = v
+		}
+	}
+	b, _ := json.Marshal(o)
+	return b
 }
 
 // fitState is what the PC knows about the files, to skip work when nothing changed.

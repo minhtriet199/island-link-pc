@@ -121,3 +121,23 @@ func TestFitPlanPatch(t *testing.T) {
 		t.Fatalf("plan = %v", plan)
 	}
 }
+
+func TestFitPlanPatchMergesDays(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FIT_DIR", dir)
+	os.WriteFile(filepath.Join(dir, "plan.json"), []byte(`{"kcal":2200,"days":{"2026-12-05":{"kcal":2400},"2026-12-06":{"kcal":1900}}}`), 0o644)
+	s := &server{}
+	if err := s.fitPlanPatch(json.RawMessage(`{"days":{"2026-12-06":null,"2026-12-07":{"kcal":1950}},"bad":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "plan.json"))
+	var got struct {
+		Kcal int                       `json:"kcal"`
+		Days map[string]map[string]int `json:"days"`
+		Bad  *int                      `json:"bad"`
+	}
+	json.Unmarshal(b, &got)
+	if got.Kcal != 2200 || got.Days["2026-12-05"]["kcal"] != 2400 || got.Days["2026-12-07"]["kcal"] != 1950 || got.Days["2026-12-06"] != nil || got.Bad != nil {
+		t.Fatalf("merged plan = %s", b)
+	}
+}
