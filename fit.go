@@ -15,7 +15,7 @@ import (
 //
 //	phone → pc  {"t":"fit","since":N,"entries":[…]}   N = PC log lines the phone has; entries = its unsent lines
 //	phone → pc  {"t":"fitplan","plan":{…}}           targets the phone's coach chat changed (only known keys)
-//	pc → phone  {"t":"fit","n":M,"entries":[…],"plan":{…},"more":bool,"ack":bool}   lines N…M + plan.json; ack = reply to the phone
+//	pc → phone  {"t":"fit","n":M,"entries":[…],"plan":{…},"more":bool,"ack":bool}   lines N…M + plan.json; ack = reply to the phone, got = how many of its entries arrived (it drops that many)
 //
 // The reply is read BEFORE the phone's lines are appended, so a phone never gets its own lines back. The phone syncs
 // on every connect; while it's online the PC also pushes whatever the CLI, Island or the coach chat wrote.
@@ -88,7 +88,7 @@ func fitAppend(entries []json.RawMessage) error {
 }
 
 // fitPlanKeys are what a phone may change in plan.json (its coach chat's targets); anything else is ignored.
-var fitPlanKeys = map[string]bool{"goalKg": true, "kcal": true, "protein": true, "waterMl": true, "steps": true, "lateHour": true, "note": true, "tips": true, "days": true}
+var fitPlanKeys = map[string]bool{"goalKg": true, "kcal": true, "protein": true, "waterMl": true, "steps": true, "lateHour": true, "note": true, "tips": true, "days": true, "remind": true}
 
 // fitPlanPatch merges a phone's plan change into plan.json; the poll then pushes the result to every phone.
 func (s *server) fitPlanPatch(raw json.RawMessage) error {
@@ -173,7 +173,7 @@ func (s *server) fitSync(p *session, since int, entries []json.RawMessage, push 
 			rows = append(rows, l)
 		}
 	}
-	p.send(map[string]any{"t": "fit", "n": n, "entries": rows, "plan": json.RawMessage(planRaw), "more": more, "ack": !push})
+	p.send(map[string]any{"t": "fit", "n": n, "entries": rows, "plan": json.RawMessage(planRaw), "more": more, "ack": !push, "got": len(entries)})
 }
 
 // watchFit pushes PC-side changes (CLI, Island card, coach chat) to every synced phone.

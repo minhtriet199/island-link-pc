@@ -53,6 +53,9 @@ func TestFitSyncBothWays(t *testing.T) {
 	if n := m["n"].(float64); n != 3 {
 		t.Fatalf("n = %v, want 3 (2 PC lines + the phone's 1)", n)
 	}
+	if m["got"].(float64) != 2 || m["ack"] != true {
+		t.Fatalf("got=%v ack=%v, want 2 (bad lines count too: the phone drops what it sent)", m["got"], m["ack"])
+	}
 	if got := len(m["entries"].([]any)); got != 2 {
 		t.Fatalf("sent %d entries, want the 2 PC ones", got)
 	}
