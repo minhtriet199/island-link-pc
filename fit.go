@@ -13,7 +13,8 @@ import (
 // log.jsonl is append-only, one entry per line; readers keep the newest "mod" per id ("del" hides one). So syncing
 // is only moving lines, never merging fields:
 //
-//	phone → pc  {"t":"fit","since":N,"entries":[…]}   N = PC log lines the phone has; entries = its unsent lines
+//	phone → pc  {"t":"fit","since":N,"entries":[…],"plan":{…}}   N = PC log lines the phone has; entries = its unsent
+//	            lines; plan = plan changes saved on the phone while offline (merged before the reply, which carries the result)
 //	phone → pc  {"t":"fitplan","plan":{…}}           targets the phone's coach chat changed (only known keys)
 //	pc → phone  {"t":"fit","n":M,"entries":[…],"plan":{…},"more":bool,"ack":bool}   lines N…M + plan.json; ack = reply to the phone, got = how many of its entries arrived (it drops that many)
 //

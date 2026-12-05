@@ -77,8 +77,10 @@ func TestFitPushOnlyNew(t *testing.T) {
 	f, _ := os.OpenFile(filepath.Join(d, "log.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
 	f.WriteString(`{"id":"c","mod":5,"k":"gym"}` + "\n")
 	f.Close()
-	go func() { s.fitSync(p, 1, nil, true); s.fitSync(p, 2, nil, true) }() // second one: nothing new
+	done := make(chan struct{})
+	go func() { s.fitSync(p, 1, nil, true); s.fitSync(p, 2, nil, true); close(done) }() // second one: nothing new
 	m := next()
+	<-done // fitN is only safe to read once both syncs are over (it raced and failed now and then)
 	if e := m["entries"].([]any); len(e) != 1 || e[0].(map[string]any)["id"] != "c" {
 		t.Fatalf("pushed %v", e)
 	}
@@ -139,5 +141,17 @@ func TestFitPlanPatchMergesDays(t *testing.T) {
 	json.Unmarshal(b, &got)
 	if got.Kcal != 2200 || got.Days["2026-12-05"]["kcal"] != 2400 || got.Days["2026-12-07"]["kcal"] != 1950 || got.Days["2026-12-06"] != nil || got.Bad != nil {
 		t.Fatalf("merged plan = %s", b)
+	}
+}
+
+func TestFitSyncCarriesOfflinePlan(t *testing.T) {
+	s, _ := testServer(t)
+	setupFit(t)
+	p, next := fitPhone(t, s)
+	go s.feature(p, msg{T: "fit", Plan: json.RawMessage(`{"days":{"2026-12-06":{"kcal":1900}}}`)})
+	m := next()
+	days := m["plan"].(map[string]any)["days"].(map[string]any)
+	if days["2026-12-06"].(map[string]any)["kcal"].(float64) != 1900 || m["ack"] != true {
+		t.Fatalf("reply plan = %v, ack %v: the offline plan must be merged before the reply", m["plan"], m["ack"])
 	}
 }

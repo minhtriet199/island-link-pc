@@ -59,6 +59,11 @@ func (s *server) feature(p *session, m msg) {
 	case "term":
 		s.termMessage(p, m)
 	case "fit":
+		if len(m.Plan) > 0 { // plan changes made while offline ride along with the sync
+			if err := s.fitPlanPatch(m.Plan); err != nil {
+				log.Printf("fit: plan from phone: %v", err)
+			}
+		}
 		s.fitSync(p, m.Since, m.Entries, false)
 	case "fitplan":
 		if err := s.fitPlanPatch(m.Plan); err != nil {

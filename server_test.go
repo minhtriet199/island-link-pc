@@ -53,16 +53,21 @@ func dial(t *testing.T, s *server, cfg *tls.Config) (*json.Encoder, *bufio.Scann
 	return json.NewEncoder(c), bufio.NewScanner(c), c
 }
 
+// reply reads the next message, skipping keep-alive pings (one can land first and made tests fail now and then).
 func reply(t *testing.T, r *bufio.Scanner) msg {
 	t.Helper()
-	if !r.Scan() {
-		t.Fatal("connection closed")
+	for {
+		if !r.Scan() {
+			t.Fatal("connection closed")
+		}
+		var m msg
+		if err := json.Unmarshal(r.Bytes(), &m); err != nil {
+			t.Fatal(err)
+		}
+		if m.T != "ping" {
+			return m
+		}
 	}
-	var m msg
-	if err := json.Unmarshal(r.Bytes(), &m); err != nil {
-		t.Fatal(err)
-	}
-	return m
 }
 
 func TestPairThenHello(t *testing.T) {

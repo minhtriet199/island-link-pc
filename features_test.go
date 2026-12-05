@@ -21,7 +21,18 @@ func online(t *testing.T, s *server) (*json.Encoder, *bufio.Scanner) {
 	if m := reply(t, r); m.T != "welcome" {
 		t.Fatalf("hello: %+v", m)
 	}
-	return enc, r
+	// "welcome" goes out just before the phone is marked online: wait for that, or a test can act in the gap
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+		s.mu.Lock()
+		on := s.online["p"] != nil
+		s.mu.Unlock()
+		if on {
+			return enc, r
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("phone never marked online")
+		}
+	}
 }
 
 // spawned records what would have run instead of running it.
