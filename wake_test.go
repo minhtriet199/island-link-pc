@@ -47,3 +47,36 @@ func TestBroadcastAddrs(t *testing.T) {
 		}
 	}
 }
+
+// A phone's "where" gets a knock back at its address; anything else (an echoed knock) gets nothing.
+func TestProbeGetsKnock(t *testing.T) {
+	l, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.LocalAddr().(*net.UDPAddr).Port
+	l.Close()
+	// the phone's knock listener, where the answer must land
+	phone, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer phone.Close()
+	go answerProbes(port, phone.LocalAddr().(*net.UDPAddr).Port) // the helper side, on a free port
+	time.Sleep(100 * time.Millisecond)
+	helper := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: port}
+	buf := make([]byte, 64)
+
+	phone.WriteTo([]byte(`{"t":"knock"}`+"\n"), helper)
+	phone.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if n, _, err := phone.ReadFrom(buf); err == nil {
+		t.Fatalf("answered a knock: %q", buf[:n])
+	}
+
+	phone.WriteTo([]byte(`{"t":"where"}`+"\n"), helper)
+	phone.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err := phone.ReadFrom(buf)
+	if err != nil || string(buf[:n]) != "{\"t\":\"knock\"}\n" {
+		t.Fatalf("answer = %q, %v", buf[:n], err)
+	}
+}

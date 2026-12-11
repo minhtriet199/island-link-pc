@@ -20,6 +20,10 @@ import (
 //	                           joins a new network (USB tethering, hotspot): the phone connects back to the
 //	                           knock's sender, so it follows the PC to a new address without re-pairing
 //
+//	phone → pc UDP {"t":"where"} broadcast on knockPort by a phone that isn't linked (app opened, Try again,
+//	                           Wi-Fi joined, unlocked): the helper answers with a knock to the sender, so the
+//	                           phone finds the PC after either side got a new address, outside the 2-min knock window
+//
 // A knock carries nothing secret. It only makes the phone try the normal TLS link, which checks the
 // PC's fingerprint, so a fake knock costs at most one connection attempt.
 const knockPort = 47801
@@ -77,8 +81,44 @@ func (s *server) knockAll(why string) {
 	}
 }
 
-func knock(ip string) {
-	c, err := net.Dial("udp", net.JoinHostPort(ip, strconv.Itoa(knockPort)))
+// answerProbes listens on port and answers a phone's "where" with a knock to the sender's address on replyPort
+// (the phone's knock listener; the probe comes from a throwaway socket). Anything else (this PC's own broadcast
+// knocks echo back here) is ignored; one answer per sender a second at most.
+func answerProbes(port, replyPort int) {
+	c, err := net.ListenPacket("udp4", ":"+strconv.Itoa(port))
+	if err != nil {
+		log.Printf("probe listener: %v (phones on a new network wait for a knock)", err)
+		return
+	}
+	defer c.Close()
+	last := map[string]time.Time{}
+	buf := make([]byte, 64)
+	for {
+		n, from, err := c.ReadFrom(buf)
+		if err != nil {
+			return
+		}
+		a, ok := from.(*net.UDPAddr)
+		if !ok || strings.TrimSpace(string(buf[:n])) != `{"t":"where"}` {
+			continue
+		}
+		ip := a.IP.String()
+		if time.Since(last[ip]) < time.Second {
+			continue
+		}
+		if len(last) > 64 {
+			clear(last)
+		}
+		last[ip] = time.Now()
+		log.Printf("phone at %s asked where the PC is: knocked back", ip)
+		knockTo(ip, replyPort)
+	}
+}
+
+func knock(ip string) { knockTo(ip, knockPort) }
+
+func knockTo(ip string, port int) {
+	c, err := net.Dial("udp", net.JoinHostPort(ip, strconv.Itoa(port)))
 	if err != nil {
 		return
 	}

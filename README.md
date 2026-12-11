@@ -19,7 +19,9 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
 Light in the background (about 12 MB, no timers while idle); Island is the UI, under Settings → Phone Link.
 Works on the same Wi-Fi, USB tethering or the phone's hotspot: the helper knocks (UDP 47801) on every network
 the PC is on when it starts, wakes or joins a network, and the phone connects back to it, still checking the
-pinned certificate.
+pinned certificate. A phone that isn't linked also asks "where is the PC?" (a UDP broadcast on 47801) when the app
+opens, on Try again, on joining Wi-Fi and on unlock; the helper answers with a knock, so a new address on either side
+is found without waiting.
 
 ## In Island
 
@@ -41,7 +43,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now island-link.service
 ```
 
-Open TCP port 47800 in your firewall. Needs `qrencode`, `playerctl`, `wl-clipboard`, `wireplumber`, `brightnessctl`, `kitty`.
+Open TCP port 47800 and UDP port 47801 in your firewall. Needs `qrencode`, `playerctl`, `wl-clipboard`, `wireplumber`, `brightnessctl`, `kitty`.
 Accented text in Remote also needs `wtype`.
 
 ## Testing with Island

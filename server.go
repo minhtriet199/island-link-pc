@@ -144,6 +144,7 @@ func serve() error {
 	log.Printf("listening on :%d (fingerprint %s…)", port, fp[:12])
 	go s.byeOnStop()
 	go s.watchWake(15 * time.Second)
+	go answerProbes(knockPort, knockPort)
 	go s.watchFit(fitPoll)
 	go s.knockAll("started")
 	for {
