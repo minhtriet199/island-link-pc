@@ -213,6 +213,8 @@ func (s *server) remote(p *session, m msg) {
 	switch m.T {
 	case "m":
 		err = d.emit([3]int32{evRel, relX, int32(m.X)}, [3]int32{evRel, relY, int32(m.Y)})
+	case "abs": // a touch on the desktop picture: the mouse goes to that spot of screen What (desktop.go)
+		err = moveCursorTo(m.What, m.X, m.Y)
 	case "scroll":
 		err = d.emit([3]int32{evRel, relWheel, int32(m.Y)})
 	case "btn":

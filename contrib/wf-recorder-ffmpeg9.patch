@@ -1,0 +1,102 @@
+# wf-recorder (upstream c5de474) for ffmpeg 9: pix_fmts → avcodec_get_supported_config,
+# hw device given to filters before init (segment API), flush every packet for live pipes.
+# Build: meson setup build -Dbuildtype=release -Dpulse=disabled -Dpipewire=disabled && ninja -C build
+# Install: install -m 755 build/wf-recorder ~/.local/lib/island-link/wf-recorder
+diff --git a/src/frame-writer.cpp b/src/frame-writer.cpp
+index 34d16d6..0a3adae 100644
+--- a/src/frame-writer.cpp
++++ b/src/frame-writer.cpp
+@@ -191,22 +191,27 @@ AVPixelFormat FrameWriter::handle_buffersink_pix_fmt(const AVCodec *codec)
+ 
+     auto in_fmt = get_input_format();
+ 
++    /* ffmpeg 9 removed AVCodec.pix_fmts: ask avcodec_get_supported_config (ffmpeg >= 7.1) */
++    const AVPixelFormat *pix_fmts = nullptr;
++    avcodec_get_supported_config(nullptr, codec, AV_CODEC_CONFIG_PIX_FORMAT, 0,
++        (const void**)&pix_fmts, nullptr);
++
+     /* For codecs such as rawvideo no supported formats are listed */
+-    if (!codec->pix_fmts)
++    if (!pix_fmts)
+         return in_fmt;
+ 
+     /* If the codec supports getting the appropriate RGB format
+      * directly, we want to use it since we don't have to convert data */
+-    if (is_fmt_supported(in_fmt, codec->pix_fmts))
++    if (is_fmt_supported(in_fmt, pix_fmts))
+         return in_fmt;
+ 
+     /* Choose the format supported by the codec which best approximates the
+      * input fmt. */
+     AVPixelFormat best_format = AV_PIX_FMT_NONE;
+-    for (int i = 0; codec->pix_fmts[i] != AV_PIX_FMT_NONE; i++) {
++    for (int i = 0; pix_fmts[i] != AV_PIX_FMT_NONE; i++) {
+         int loss = 0;
+         best_format = av_find_best_pix_fmt_of_2(best_format,
+-            codec->pix_fmts[i], in_fmt, false, &loss);
++            pix_fmts[i], in_fmt, false, &loss);
+     }
+     return best_format;
+ }
+@@ -400,24 +405,40 @@ void FrameWriter::init_video_filters(const AVCodec *codec)
+ 
+     std::cerr << "Using video filter: " << params.video_filter << std::endl;
+ 
+-    err = avfilter_graph_parse_ptr(this->videoFilterGraph,
+-        params.video_filter.c_str(), &inputs, &outputs, NULL);
++    // Filters that create HW frames ('hwupload', 'hwmap', ...) need their hw_device_ctx BEFORE they are
++    // initialised (newer ffmpeg checks it in init, so setting it after avfilter_graph_parse_ptr() fails with
++    // EINVAL). Parse in steps like ffmpeg's own CLI: create the filters, give them the device, then init + link.
++    AVFilterGraphSegment *seg = NULL;
++    err = avfilter_graph_segment_parse(this->videoFilterGraph, params.video_filter.c_str(), 0, &seg);
++    if (err >= 0)
++        err = avfilter_graph_segment_create_filters(seg, 0);
++    if (err >= 0 && this->hw_device_context) {
++        for (unsigned i=0; i< this->videoFilterGraph->nb_filters; i++) {
++            AVFilterContext *f = this->videoFilterGraph->filters[i];
++            if (f != this->videoFilterSourceCtx && f != this->videoFilterSinkCtx && !f->hw_device_ctx)
++                f->hw_device_ctx = av_buffer_ref(this->hw_device_context);
++        }
++    }
++    // segment_apply returns the chain's open ends instead of linking them: connect Source -> chain -> Sink
++    AVFilterInOut *open_in = NULL, *open_out = NULL;
++    if (err >= 0)
++        err = avfilter_graph_segment_apply(seg, 0, &open_in, &open_out);
++    if (err >= 0 && (!open_in || !open_out))
++        err = AVERROR(EINVAL);
++    if (err >= 0)
++        err = avfilter_link(this->videoFilterSourceCtx, 0, open_in->filter_ctx, open_in->pad_idx);
++    if (err >= 0)
++        err = avfilter_link(open_out->filter_ctx, open_out->pad_idx, this->videoFilterSinkCtx, 0);
++    avfilter_inout_free(&open_in);
++    avfilter_inout_free(&open_out);
++    avfilter_graph_segment_free(&seg);
++    avfilter_inout_free(&inputs);
++    avfilter_inout_free(&outputs);
+     if (err < 0) {
+         std::cerr << "Failed to parse graph filter: " << averr(err) << std::endl;;
+         exit(-1) ;
+     }
+ 
+-    // Filters that create HW frames ('hwupload', 'hwmap', ...) need
+-    // AVBufferRef in their hw_device_ctx. Unfortunately, there is no
+-    // simple API to do that for filters created by avfilter_graph_parse_ptr().
+-    // The code below is inspired from ffmpeg_filter.c
+-    if (this->hw_device_context) {
+-        for (unsigned i=0; i< this->videoFilterGraph->nb_filters; i++) {
+-            this->videoFilterGraph->filters[i]->hw_device_ctx =
+-                av_buffer_ref(this->hw_device_context);
+-        }
+-    }
+-
+     err = avfilter_graph_config(this->videoFilterGraph, NULL);
+     if (err<0) {
+         std::cerr << "Failed to configure graph filter: " << averr(err) << std::endl;;
+@@ -680,6 +701,7 @@ void FrameWriter::init_codecs()
+ #endif
+ 
+     av_dump_format(fmtCtx, 0, params.file.c_str(), 1);
++    fmtCtx->flush_packets = 1; // live streaming to a pipe: every frame leaves at once (island-link)
+     if (avio_open(&fmtCtx->pb, params.file.c_str(), AVIO_FLAG_WRITE))
+     {
+         std::cerr << "avio_open failed" << std::endl;

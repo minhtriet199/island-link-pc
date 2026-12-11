@@ -244,6 +244,9 @@ func (s *server) handle(c net.Conn) {
 	case "apk":
 		s.sendAPK(c, r)
 		return
+	case "desk":
+		s.serveDesk(c, r, first.ID, first.What)
+		return
 	}
 	sess := newSession(c, first.ID, first.Name)
 	if first.Purpose != "files" {

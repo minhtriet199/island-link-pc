@@ -43,7 +43,7 @@ func (s *server) feature(p *session, m msg) {
 		if m.What == "term" && m.On {
 			s.sendTerm(p)
 		}
-	case "m", "scroll", "btn", "key", "type":
+	case "m", "abs", "scroll", "btn", "key", "type":
 		s.remote(p, m)
 	case "clip":
 		if len(m.Text) > 0 {

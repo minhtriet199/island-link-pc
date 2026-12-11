@@ -7,7 +7,9 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
 - Phone notifications → normal desktop notifications (Island bubbles)
 - Download mode: live progress on the phone, plus start, stop and "what happens after" from it
 - Controls: music, volume, brightness, lock, sleep, restart, shut down (these go through Island)
-- Remote: touchpad and keyboard through a virtual `/dev/uinput` device that exists only while the screen is open
+- Remote: the PC screen live on the phone, used like a touchscreen (tap, double tap, drag, long press, pinch zoom,
+  two-finger scroll), plus keyboard; buttons and keys through a virtual `/dev/uinput` device. The video is H.264 from
+  the GPU (wf-recorder, VA-API, 20 fps): it runs only while Remote is open and only encodes when the screen changes
 - Clipboard both ways, files from the phone into `~/Downloads/Island Link`
 - Terminal: one visible kitty window, mirrored on the phone. Off until you allow it in Island, fingerprint on every open
 - Screen: the phone's screen in a local browser window (127.0.0.1 only), controlled with the mouse and keyboard
@@ -44,7 +46,9 @@ systemctl --user enable --now island-link.service
 ```
 
 Open TCP port 47800 and UDP port 47801 in your firewall. Needs `qrencode`, `playerctl`, `wl-clipboard`, `wireplumber`, `brightnessctl`, `kitty`.
-Accented text in Remote also needs `wtype`.
+Accented text in Remote also needs `wtype`. The Remote video needs `wf-recorder` with VA-API; the 0.6.0 package
+can't use VA-API with ffmpeg 9, so build upstream with `contrib/wf-recorder-ffmpeg9.patch` into
+`~/.local/lib/island-link/wf-recorder` (the helper uses that one when it's there).
 
 ## Testing with Island
 
