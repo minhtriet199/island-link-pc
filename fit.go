@@ -26,7 +26,7 @@ const (
 	fitPoll     = 3 * time.Second // stat only; files are read when they changed
 )
 
-var fitKinds = map[string]bool{"food": true, "preset": true, "weight": true, "gym": true, "water": true, "steps": true, "waist": true, "move": true, "routine": true, "exercise": true}
+var fitKinds = map[string]bool{"food": true, "preset": true, "weight": true, "gym": true, "water": true, "steps": true, "waist": true, "move": true, "routine": true, "exercise": true, "report": true}
 
 func fitDir() string {
 	if d := os.Getenv("FIT_DIR"); d != "" {

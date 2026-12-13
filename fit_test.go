@@ -158,7 +158,7 @@ func TestFitSyncCarriesOfflinePlan(t *testing.T) {
 
 // Every kind the phone writes must be stored: an unknown one is dropped while the phone believes it was saved.
 func TestFitKeepsEveryPhoneKind(t *testing.T) {
-	for _, k := range []string{"food", "preset", "weight", "gym", "water", "steps", "waist", "move", "routine", "exercise"} {
+	for _, k := range []string{"food", "preset", "weight", "gym", "water", "steps", "waist", "move", "routine", "exercise", "report"} {
 		if cleanEntry(json.RawMessage(`{"id":"x","mod":1,"k":"`+k+`"}`)) == nil {
 			t.Errorf("kind %q is dropped", k)
 		}
