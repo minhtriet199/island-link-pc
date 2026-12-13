@@ -108,6 +108,17 @@ func (s *server) control(c net.Conn) {
 				reply["error"] = err.Error()
 			}
 			ic.send(reply)
+		case "send": // island-link-pc send: a JSON list of paths
+			var paths []string
+			reply := map[string]any{"ev": "send"}
+			err := json.Unmarshal([]byte(arg), &paths)
+			if err == nil {
+				err = s.offerFiles(paths)
+			}
+			if err != nil {
+				reply["error"] = err.Error()
+			}
+			ic.send(reply)
 		case "screen": // Island's "Show phone screen"
 			if err := s.screen.open(); err != nil {
 				ic.send(map[string]any{"ev": "error", "error": err.Error()})

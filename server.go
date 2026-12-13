@@ -29,6 +29,7 @@ import (
 //	pc → phone  {"t":"bye"} and a UDP knock: see wake.go
 //	phone screen on the PC (video + input on a "purpose":"screen" connection): see screen.go
 //	app updates from the PC ("purpose":"apk"): see update.go
+//	files from the PC ("purpose":"get"): see send.go
 //
 // Everything else on the main link (features.go): notifications, battery, controls, remote input,
 // clipboard, terminal. File transfers use their own connection (hello with "purpose":"files") so a big
@@ -84,6 +85,7 @@ type server struct {
 	term     *terminal            // the phone's kitty window, if any
 	screen   *screenHub           // the phone's screen on this PC (screen.go)
 	apk      string               // the app update offered to the phone (update.go)
+	offers   map[string]fileOffer // files waiting for a phone to fetch them (send.go)
 	fitMu    sync.Mutex           // fitness log reads + appends (fit.go)
 }
 
@@ -115,7 +117,7 @@ func (p *session) send(v any) error {
 
 func newServer(name, fp string) *server {
 	s := &server{pcName: name, fp: fp, phones: loadPhones(), online: map[string]*session{},
-		cfg: loadConfig(), islands: map[*islandConn]bool{}}
+		cfg: loadConfig(), islands: map[*islandConn]bool{}, offers: map[string]fileOffer{}}
 	s.screen = newScreenHub(s)
 	return s
 }
@@ -243,6 +245,9 @@ func (s *server) handle(c net.Conn) {
 		return
 	case "apk":
 		s.sendAPK(c, r)
+		return
+	case "get":
+		s.sendFiles(c, r, first.ID, first.Name, first.What)
 		return
 	case "desk":
 		s.serveDesk(c, r, first.ID, first.What)
