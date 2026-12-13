@@ -155,3 +155,30 @@ func TestFitSyncCarriesOfflinePlan(t *testing.T) {
 		t.Fatalf("reply plan = %v, ack %v: the offline plan must be merged before the reply", m["plan"], m["ack"])
 	}
 }
+
+// Every kind the phone writes must be stored: an unknown one is dropped while the phone believes it was saved.
+func TestFitKeepsEveryPhoneKind(t *testing.T) {
+	for _, k := range []string{"food", "preset", "weight", "gym", "water", "steps", "waist", "move", "routine", "exercise"} {
+		if cleanEntry(json.RawMessage(`{"id":"x","mod":1,"k":"`+k+`"}`)) == nil {
+			t.Errorf("kind %q is dropped", k)
+		}
+	}
+	long := `{"id":"x","mod":1,"k":"gym","note":"` + strings.Repeat("a", 4000) + `"}`
+	if cleanEntry(json.RawMessage(long)) == nil {
+		t.Error("a long workout is dropped")
+	}
+}
+
+// The training loop from the phone lands in plan.json as it is.
+func TestFitPlanCycle(t *testing.T) {
+	s, _ := testServer(t)
+	d := setupFit(t)
+	if err := s.fitPlanPatch(json.RawMessage(`{"cycle":["r:chest","rest"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(d, "plan.json"))
+	var plan struct{ Cycle []string }
+	if json.Unmarshal(b, &plan); len(plan.Cycle) != 2 {
+		t.Fatalf("plan = %s", b)
+	}
+}

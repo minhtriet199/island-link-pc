@@ -21,11 +21,12 @@ import (
 // The reply is read BEFORE the phone's lines are appended, so a phone never gets its own lines back. The phone syncs
 // on every connect; while it's online the PC also pushes whatever the CLI, Island or the coach chat wrote.
 const (
-	fitChunk = 300             // lines per message (a few dozen KB, far under maxLine)
-	fitPoll  = 3 * time.Second // stat only; files are read when they changed
+	fitChunk    = 300             // lines per message (a few dozen KB, far under maxLine)
+	fitMaxEntry = 8192            // bytes; a long workout (12 exercises x 5 sets) is about 2 KB
+	fitPoll     = 3 * time.Second // stat only; files are read when they changed
 )
 
-var fitKinds = map[string]bool{"food": true, "preset": true, "weight": true, "gym": true, "water": true, "steps": true, "waist": true}
+var fitKinds = map[string]bool{"food": true, "preset": true, "weight": true, "gym": true, "water": true, "steps": true, "waist": true, "move": true, "routine": true, "exercise": true}
 
 func fitDir() string {
 	if d := os.Getenv("FIT_DIR"); d != "" {
@@ -59,7 +60,7 @@ func cleanEntry(raw json.RawMessage) []byte {
 		return nil
 	}
 	b, err := json.Marshal(e)
-	if err != nil || len(b) > 2048 {
+	if err != nil || len(b) > fitMaxEntry {
 		return nil
 	}
 	return b
@@ -89,7 +90,7 @@ func fitAppend(entries []json.RawMessage) error {
 }
 
 // fitPlanKeys are what a phone may change in plan.json (its coach chat's targets); anything else is ignored.
-var fitPlanKeys = map[string]bool{"goalKg": true, "kcal": true, "protein": true, "waterMl": true, "steps": true, "lateHour": true, "note": true, "tips": true, "days": true, "remind": true}
+var fitPlanKeys = map[string]bool{"goalKg": true, "kcal": true, "protein": true, "waterMl": true, "steps": true, "lateHour": true, "note": true, "tips": true, "days": true, "remind": true, "cycle": true}
 
 // fitPlanPatch merges a phone's plan change into plan.json; the poll then pushes the result to every phone.
 func (s *server) fitPlanPatch(raw json.RawMessage) error {
