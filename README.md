@@ -10,6 +10,7 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
 - Remote: the PC screen live on the phone, used like a touchscreen (tap, double tap, drag, long press, pinch zoom,
   two-finger scroll), plus keyboard; buttons and keys through a virtual `/dev/uinput` device. The video is H.264 from
   the GPU (wf-recorder, VA-API, 20 fps): it runs only while Remote is open and only encodes when the screen changes
+- To-do boards (`~/Documents/Todo`) and notes (`~/Documents/Notes`) synced with the phone, both ways
 - Clipboard both ways, files from the phone into `~/Downloads/Island Link`
 - `island-link-pc send [file…]` (or Send files to phone in Island) puts files in the phone's Downloads
 - Find my phone: a button in Island makes the phone ring, even on silent (see `ring.go`)

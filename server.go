@@ -31,6 +31,7 @@ import (
 //	app updates from the PC ("purpose":"apk"): see update.go
 //	files from the PC ("purpose":"get"): see send.go
 //	find my phone: see ring.go
+//	to-do boards and notes: see notes.go
 //
 // Everything else on the main link (features.go): notifications, battery, controls, remote input,
 // clipboard, terminal. File transfers use their own connection (hello with "purpose":"files") so a big
@@ -59,6 +60,8 @@ type msg struct {
 	Since    int               `json:"since,omitempty"` // fitness sync, see fit.go
 	Entries  []json.RawMessage `json:"entries,omitempty"`
 	Plan     json.RawMessage   `json:"plan,omitempty"`
+	Have     map[string]string `json:"have,omitempty"` // notes sync, see notes.go
+	Changes  []noteChange      `json:"changes,omitempty"`
 }
 
 const (
@@ -67,6 +70,7 @@ const (
 	heartbeat    = 30 * time.Second
 	writeTimeout = 10 * time.Second
 	maxLine      = 256 << 10
+	maxMsg       = 8 << 20 // a paired phone's notes (drawings) can be longer than a line
 )
 
 // server holds the live link state. One mutex: the traffic is tiny.
@@ -88,6 +92,7 @@ type server struct {
 	apk      string               // the app update offered to the phone (update.go)
 	offers   map[string]fileOffer // files waiting for a phone to fetch them (send.go)
 	fitMu    sync.Mutex           // fitness log reads + appends (fit.go)
+	notesMu  sync.Mutex           // notes files + session.notes (notes.go)
 }
 
 // session is one phone's main link. Writes come from several goroutines, so they go through send.
@@ -100,10 +105,11 @@ type session struct {
 	name    string
 	battery int // percent, -1 = not told yet
 	charge  bool
-	ringing bool            // "Find my phone" is ringing it (ring.go)
-	watch   map[string]bool // screens open on the phone that want live data
-	fitN    int             // fitness log lines the phone has; -1 = not synced on this link yet (fit.go)
-	fitPlan int64           // plan.json mtime last sent
+	ringing bool              // "Find my phone" is ringing it (ring.go)
+	watch   map[string]bool   // screens open on the phone that want live data
+	fitN    int               // fitness log lines the phone has; -1 = not synced on this link yet (fit.go)
+	fitPlan int64             // plan.json mtime last sent
+	notes   map[string]string // notes the phone has, key → hash; nil = not synced on this link yet (notes.go)
 }
 
 func newSession(c net.Conn, id, name string) *session {
@@ -150,6 +156,7 @@ func serve() error {
 	go s.watchWake(15 * time.Second)
 	go answerProbes(knockPort, knockPort)
 	go s.watchFit(fitPoll)
+	go s.watchNotes(notesPoll)
 	go s.knockAll("started")
 	for {
 		c, err := ln.Accept()
@@ -268,7 +275,7 @@ func (s *server) handle(c net.Conn) {
 	for {
 		c.SetReadDeadline(time.Now().Add(idleTimeout))
 		var m msg
-		if err := readMsg(r, &m); err != nil {
+		if err := readLongMsg(r, &m); err != nil {
 			if errors.Is(err, errBadMsg) {
 				continue
 			}
@@ -314,6 +321,29 @@ var errBadMsg = errors.New("not a message")
 // readMsg reads one JSON line. A line longer than the buffer ends the connection.
 func readMsg(r *bufio.Reader, m *msg) error {
 	line, err := r.ReadSlice('\n')
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(line, m) != nil {
+		return errBadMsg
+	}
+	return nil
+}
+
+// readLongMsg is readMsg for a phone that already proved its key: a message may be longer than the buffer.
+func readLongMsg(r *bufio.Reader, m *msg) error {
+	line, err := r.ReadSlice('\n')
+	if err == bufio.ErrBufferFull {
+		long := append([]byte{}, line...)
+		for err == bufio.ErrBufferFull {
+			if len(long) > maxMsg {
+				return err
+			}
+			line, err = r.ReadSlice('\n')
+			long = append(long, line...)
+		}
+		line = long
+	}
 	if err != nil {
 		return err
 	}
