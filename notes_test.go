@@ -124,6 +124,23 @@ func TestNotesBoardMerge(t *testing.T) {
 	}
 }
 
+func TestNotesBoardMergeTimes(t *testing.T) {
+	base := "# Home\n\n- [ ] Rent ⏰ 2026-12-31 09:00 🔁 month\n- [ ] Call\n- [ ] Wash\n"
+	// the phone moved Rent on, timed Call and the board; the PC ticked Call and timed Wash
+	phone := "# Home\n\n⏰ 2026-12-20 18:00\n\n- [ ] Rent ⏰ 2027-01-31 09:00 🔁 month\n- [ ] Call ⏰ 2026-12-15 10:00\n- [ ] Wash\n"
+	pc := "# Home\n\n- [ ] Rent ⏰ 2026-12-31 09:00 🔁 month\n- [x] Call\n- [ ] Wash ⏰ 2026-12-16 08:00\n"
+	want := "# Home\n\n⏰ 2026-12-20 18:00\n\n- [ ] Rent ⏰ 2027-01-31 09:00 🔁 month\n- [x] Call ⏰ 2026-12-15 10:00\n- [ ] Wash ⏰ 2026-12-16 08:00\n"
+	got := mergeBoard(base, phone, pc)
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+	// and taken away again on the phone, words under the title stay
+	if got := mergeBoard(phone, base, strings.Replace(want, "18:00\n", "18:00\n\nwords\n", 1)); got !=
+		"# Home\n\nwords\n\n- [ ] Rent ⏰ 2026-12-31 09:00 🔁 month\n- [x] Call\n- [ ] Wash ⏰ 2026-12-16 08:00\n" {
+		t.Fatalf("times taken away: %s", got)
+	}
+}
+
 func TestNoteChangedOnBothSidesIsKeptTwice(t *testing.T) {
 	n, dir := setupNotes(t)
 	was, pc := `{"id":"n1","title":"Plan","text":"a"}`, `{"id":"n1","title":"Plan","text":"pc"}`

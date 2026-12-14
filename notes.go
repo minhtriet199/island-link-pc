@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -155,19 +156,57 @@ func noteCopy(text string) (key, out string, err error) {
 	return "notes/" + id + ".json", string(raw), err
 }
 
-// boardItem is one "- [ ] text" line and the indented lines under it (its files).
+// boardItem is one "- [ ] text ⏰ time" line and the indented lines under it (its files).
 type boardItem struct {
-	key, text, extra string // key = text, numbered when the same text is there twice
-	done             bool
+	key, text, when, extra string // key = text without its time, numbered when the same text is there twice
+	done                   bool
+}
+
+// A time, as the phone (when.dart) and Island (When.js) write it: at the end of an item, or on a line above the first one
+// for the whole board.
+const timeMark = `⏰ \d{4}-\d\d-\d\d \d\d:\d\d(?: 🔁 (?:day|week|month))?`
+
+var (
+	itemTime = regexp.MustCompile(`^(.*?) ?(` + timeMark + `)\s*$`)
+	headTime = regexp.MustCompile(`(?m)^(` + timeMark + `)\s*?$`)
+)
+
+// setHeadTime puts a board's time under its title, or takes it away.
+func setHeadTime(head, when string) string {
+	var title, rest []string
+	for _, l := range strings.Split(strings.TrimRight(head, "\n"), "\n") {
+		switch {
+		case headTime.MatchString(l):
+		case len(title) == 0 && strings.HasPrefix(l, "# "):
+			title = append(rest, l)
+			rest = nil
+		case l != "" || len(rest) > 0:
+			rest = append(rest, l)
+		}
+	}
+	out := title
+	if len(title) > 0 {
+		out = append(out, "")
+	}
+	if when != "" {
+		out = append(out, when, "")
+	}
+	if len(rest) > 0 {
+		out = append(append(out, rest...), "")
+	}
+	return strings.Join(out, "\n") + "\n"
 }
 
 func parseBoard(s string) (head string, items []boardItem) {
 	seen := map[string]int{}
 	for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
 		if len(l) >= 5 && l[:3] == "- [" && l[4] == ']' && strings.ContainsRune(" xX", rune(l[3])) {
-			text := strings.TrimPrefix(l[5:], " ")
+			text, when := strings.TrimPrefix(l[5:], " "), ""
+			if m := itemTime.FindStringSubmatch(text); m != nil {
+				text, when = m[1], m[2]
+			}
 			seen[text]++
-			items = append(items, boardItem{key: text + "\x00" + strings.Repeat("+", seen[text]), text: text, done: l[3] != ' '})
+			items = append(items, boardItem{key: text + "\x00" + strings.Repeat("+", seen[text]), text: text, when: when, done: l[3] != ' '})
 		} else if len(items) == 0 {
 			head += l + "\n"
 		} else {
@@ -186,9 +225,12 @@ func mergeBoard(base, phone, pc string) string {
 		}
 		return m
 	}
-	_, baseList := parseBoard(base)
-	_, phoneList := parseBoard(phone)
+	baseHead, baseList := parseBoard(base)
+	phoneHead, phoneList := parseBoard(phone)
 	head, pcList := parseBoard(pc)
+	if was, now := headTime.FindString(baseHead), headTime.FindString(phoneHead); was != now {
+		head = setHeadTime(head, now)
+	}
 	was, mine, theirs := index(baseList), index(phoneList), index(pcList)
 
 	var out []boardItem
@@ -200,6 +242,9 @@ func mergeBoard(base, phone, pc string) string {
 		}
 		if inBase && p.done != b.done {
 			it.done = p.done
+		}
+		if inBase && p.when != b.when {
+			it.when = p.when
 		}
 		if inBase && p.extra != b.extra {
 			it.extra = p.extra
@@ -233,7 +278,11 @@ func mergeBoard(base, phone, pc string) string {
 		if it.done {
 			mark = "x"
 		}
-		sb.WriteString("- [" + mark + "] " + it.text + "\n" + it.extra)
+		line := "- [" + mark + "] " + it.text
+		if it.when != "" {
+			line += " " + it.when
+		}
+		sb.WriteString(line + "\n" + it.extra)
 	}
 	return sb.String()
 }
