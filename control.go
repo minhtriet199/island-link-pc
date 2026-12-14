@@ -119,6 +119,10 @@ func (s *server) control(c net.Conn) {
 				reply["error"] = err.Error()
 			}
 			ic.send(reply)
+		case "ring": // "ring 1" / "ring 0": Island's "Find my phone"
+			if err := s.ring(arg == "1"); err != nil {
+				ic.send(map[string]any{"ev": "error", "error": err.Error()})
+			}
 		case "screen": // Island's "Show phone screen"
 			if err := s.screen.open(); err != nil {
 				ic.send(map[string]any{"ev": "error", "error": err.Error()})

@@ -30,6 +30,7 @@ import (
 //	phone screen on the PC (video + input on a "purpose":"screen" connection): see screen.go
 //	app updates from the PC ("purpose":"apk"): see update.go
 //	files from the PC ("purpose":"get"): see send.go
+//	find my phone: see ring.go
 //
 // Everything else on the main link (features.go): notifications, battery, controls, remote input,
 // clipboard, terminal. File transfers use their own connection (hello with "purpose":"files") so a big
@@ -99,6 +100,7 @@ type session struct {
 	name    string
 	battery int // percent, -1 = not told yet
 	charge  bool
+	ringing bool            // "Find my phone" is ringing it (ring.go)
 	watch   map[string]bool // screens open on the phone that want live data
 	fitN    int             // fitness log lines the phone has; -1 = not synced on this link yet (fit.go)
 	fitPlan int64           // plan.json mtime last sent
@@ -362,6 +364,7 @@ type phoneState struct {
 	Since     int64  `json:"since,omitempty"`
 	Battery   int    `json:"battery"`
 	Charging  bool   `json:"charging,omitempty"`
+	Ringing   bool   `json:"ringing,omitempty"`
 }
 
 func (s *server) snapshot() state {
@@ -373,6 +376,7 @@ func (s *server) snapshot() state {
 		ps := phoneState{ID: id, Name: p.Name, Battery: -1}
 		if sess := s.online[id]; sess != nil {
 			ps.Connected, ps.Since, ps.Battery, ps.Charging = true, sess.since, sess.battery, sess.charge
+			ps.Ringing = sess.ringing
 		}
 		st.Phones = append(st.Phones, ps)
 	}

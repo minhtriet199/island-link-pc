@@ -33,6 +33,8 @@ func (s *server) feature(p *session, m msg) {
 		p.battery, p.charge = m.Level, m.Charging
 		s.mu.Unlock()
 		s.stateChanged()
+	case "ringing":
+		s.setRinging(p, m.On)
 	case "do":
 		s.do(p, m.What, m.Arg)
 	case "watch":
