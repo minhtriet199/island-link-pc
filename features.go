@@ -22,6 +22,7 @@ import (
 //	{"t":"term","what":"open|close"}  {"t":"term","text"}
 //	{"t":"fit","since","entries"}   fitness sync, see fit.go
 //	{"t":"notes","have","changes"}  to-do boards and notes, see notes.go
+//	{"t":"pics","want"} {"t":"pic","k","data"}  pictures in notes (both ways), see pics.go
 //
 // PC → phone: {"t":"dl","s":{…}} {"t":"music",…} {"t":"levels",…} {"t":"clip","text"}
 // {"t":"term","on","text"} {"t":"config","terminal"} {"t":"toast","msg"}
@@ -70,6 +71,13 @@ func (s *server) feature(p *session, m msg) {
 		s.fitSync(p, m.Since, m.Entries, false)
 	case "notes":
 		s.notesSync(p, m.Have, m.Changes)
+		s.askPics(p)
+	case "pics":
+		go s.sendPics(p, m.Want)
+	case "pic":
+		if savePic(m.K, m.Data) {
+			s.toIsland(map[string]string{"ev": "notes"})
+		}
 	case "fitplan":
 		if err := s.fitPlanPatch(m.Plan); err != nil {
 			log.Printf("fit: plan from phone: %v", err)

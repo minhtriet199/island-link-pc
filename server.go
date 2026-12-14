@@ -62,6 +62,9 @@ type msg struct {
 	Plan     json.RawMessage   `json:"plan,omitempty"`
 	Have     map[string]string `json:"have,omitempty"` // notes sync, see notes.go
 	Changes  []noteChange      `json:"changes,omitempty"`
+	Want     []string          `json:"want,omitempty"` // pictures in notes, see pics.go
+	K        string            `json:"k,omitempty"`
+	Data     string            `json:"data,omitempty"`
 }
 
 const (
@@ -97,23 +100,24 @@ type server struct {
 
 // session is one phone's main link. Writes come from several goroutines, so they go through send.
 type session struct {
-	conn    net.Conn
-	since   int64
-	mu      sync.Mutex
-	enc     *json.Encoder
-	id      string
-	name    string
-	battery int // percent, -1 = not told yet
-	charge  bool
-	ringing bool              // "Find my phone" is ringing it (ring.go)
-	watch   map[string]bool   // screens open on the phone that want live data
-	fitN    int               // fitness log lines the phone has; -1 = not synced on this link yet (fit.go)
-	fitPlan int64             // plan.json mtime last sent
-	notes   map[string]string // notes the phone has, key → hash; nil = not synced on this link yet (notes.go)
+	conn      net.Conn
+	since     int64
+	mu        sync.Mutex
+	enc       *json.Encoder
+	id        string
+	name      string
+	battery   int // percent, -1 = not told yet
+	charge    bool
+	ringing   bool              // "Find my phone" is ringing it (ring.go)
+	watch     map[string]bool   // screens open on the phone that want live data
+	fitN      int               // fitness log lines the phone has; -1 = not synced on this link yet (fit.go)
+	fitPlan   int64             // plan.json mtime last sent
+	notes     map[string]string // notes the phone has, key → hash; nil = not synced on this link yet (notes.go)
+	picsAsked map[string]bool   // pictures it was asked for on this link (pics.go)
 }
 
 func newSession(c net.Conn, id, name string) *session {
-	return &session{conn: c, since: time.Now().Unix(), enc: json.NewEncoder(c), id: id, name: name, battery: -1, watch: map[string]bool{}, fitN: -1}
+	return &session{conn: c, since: time.Now().Unix(), enc: json.NewEncoder(c), id: id, name: name, battery: -1, watch: map[string]bool{}, fitN: -1, picsAsked: map[string]bool{}}
 }
 
 func (p *session) send(v any) error {
@@ -157,6 +161,7 @@ func serve() error {
 	go answerProbes(knockPort, knockPort)
 	go s.watchFit(fitPoll)
 	go s.watchNotes(notesPoll)
+	go tidyPics(time.Now())
 	go s.knockAll("started")
 	for {
 		c, err := ln.Accept()
