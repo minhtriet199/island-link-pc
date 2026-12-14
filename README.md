@@ -11,6 +11,8 @@ PC side of **Island Link**: a small Go helper that links the Island shell (Hyprl
   two-finger scroll), plus keyboard; buttons and keys through a virtual `/dev/uinput` device. The video is H.264 from
   the GPU (wf-recorder, VA-API, 20 fps): it runs only while Remote is open and only encodes when the screen changes
 - Clipboard both ways, files from the phone into `~/Downloads/Island Link`
+- `island-link-pc send [file…]` (or Send files to phone in Island) puts files in the phone's Downloads
+- Find my phone: a button in Island makes the phone ring, even on silent (see `ring.go`)
 - Terminal: one visible kitty window, mirrored on the phone. Off until you allow it in Island, fingerprint on every open
 - Screen: the phone's screen in a local browser window (127.0.0.1 only), controlled with the mouse and keyboard
   (typing goes through the PC's input method, so Telex works). Closing the window ends the share
@@ -28,7 +30,7 @@ is found without waiting.
 ## In Island
 
 <p>
-  <img src="docs/screenshots/phone-link.png" width="300" alt="Phone Link page with the pairing code, blurred here">
+  <img src="docs/screenshots/phone-link.png" width="300" alt="Phone Link page with a connected phone">
 </p>
 
 While the phone has a terminal open, the top bar shows this. Click it to close the window:
